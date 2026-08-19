@@ -1022,7 +1022,7 @@ namespace RBX_Alt_Manager
                 if (!GetUserID(User, out long UserId, out var Response))
                     return Reply($"[{Response.StatusCode} {Response.StatusDescription}] Failed to get UserId: {Response.Content}", false);
 
-                account.JoinServer(UserId, "", true);
+                _ = LaunchAccountTrackedAsync(account, UserId, "", true, false);
 
                 return Reply($"Joining {User}'s game on {Account}", true);
             }
