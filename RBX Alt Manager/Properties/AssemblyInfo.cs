@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
 [assembly: AssemblyTitle("Roblox Account Manager")]
-[assembly: AssemblyDescription("Created by ic3w0lf")]
+[assembly: AssemblyDescription("Created by ic3w0lf; development fork maintained by ScroomDev")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("ic3")]
 [assembly: AssemblyProduct("Roblox Account Manager")]
@@ -32,4 +32,5 @@ using System.Runtime.InteropServices;
 // by using the '*' as shown below:
 // [assembly: AssemblyVersion("1.0.*")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("3.6.1.0")]
+[assembly: AssemblyFileVersion("3.6.1.1")]
+[assembly: AssemblyInformationalVersion("3.6.1-dev.1")]

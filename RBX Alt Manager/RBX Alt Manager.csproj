@@ -110,6 +110,18 @@
     <Prefer32Bit>true</Prefer32Bit>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Api\ApiModels.cs" />
+    <Compile Include="Api\LocalApiRouter.cs" />
+    <Compile Include="Models\LaunchEvents.cs" />
+    <Compile Include="Models\LaunchRequest.cs" />
+    <Compile Include="Models\LaunchResult.cs" />
+    <Compile Include="Models\LaunchState.cs" />
+    <Compile Include="Models\ManagedInstance.cs" />
+    <Compile Include="Services\InstanceManager.cs" />
+    <Compile Include="Services\LaunchQueueService.cs" />
+    <Compile Include="AccountManager.Foundation.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Reference Include="CefSharp, Version=109.1.110.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138, processorArchitecture=MSIL">
       <HintPath>..\packages\CefSharp.Common.109.1.110\lib\net452\CefSharp.dll</HintPath>
     </Reference>

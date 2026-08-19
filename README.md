@@ -12,6 +12,18 @@
 # Roblox Account Manager
 Application that allows you to add multiple accounts into one application allowing you to easily play on alt accounts without having to change accounts
 
+## ScroomDev development foundation
+
+The `dev` branch identifies itself as `3.6.1-dev.1` and introduces internal launch queue and instance services without replacing the existing launch implementation. The main window includes a small queue/instance status bar as groundwork for future bulk-launch controls.
+
+When the existing local web server is enabled, read-only JSON endpoints are available at:
+
+- `GET /api/v1/status`
+- `GET /api/v1/queue`
+- `GET /api/v1/instances`
+
+These versioned routes reject non-loopback requests even if the legacy API is configured to allow external connections. Their response models intentionally exclude account cookies, saved passwords, authentication tickets, and CSRF tokens. The existing GPL license and original ic3 attribution remain in place.
+
 Useful for games that require grinding off other players, or storage accounts that hold in game items or currency, or just to have multiple accounts that you can easily find and use.
 
 You are welcome to edit the code and create pull requests if it'll benefit this project.

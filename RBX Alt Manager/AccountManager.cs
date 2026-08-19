@@ -7,6 +7,7 @@ using Newtonsoft.Json.Linq;
 using PuppeteerSharp;
 using RBX_Alt_Manager.Classes;
 using RBX_Alt_Manager.Forms;
+using RBX_Alt_Manager.Models;
 using RBX_Alt_Manager.Properties;
 using RestSharp;
 using Sodium;
@@ -165,6 +166,7 @@ namespace RBX_Alt_Manager
             if (!AccountControl.Exists("NexusPort")) AccountControl.Set("NexusPort", "5242");
 
             InitializeComponent();
+            InitializeFoundation();
             this.Rescale();
 
             AccountsList = new List<Account>();
@@ -897,6 +899,8 @@ namespace RBX_Alt_Manager
 
         private string SendResponse(HttpListenerContext Context)
         {
+            if (TryHandleFoundationApi(Context, out string foundationResponse)) return foundationResponse;
+
             HttpListenerRequest request = Context.Request;
 
             bool V2 = request.Url.AbsolutePath.StartsWith("/v2/");
@@ -1004,7 +1008,7 @@ namespace RBX_Alt_Manager
                 string FollowUser = request.QueryString["FollowUser"];
                 string JoinVIP = request.QueryString["JoinVIP"];
 
-                account.JoinServer(PlaceId, JobID, FollowUser == "true", JoinVIP == "true");
+                _ = LaunchAccountTrackedAsync(account, PlaceId, JobID, FollowUser == "true", JoinVIP == "true");
 
                 return Reply($"Launched {Account} to {PlaceId}", true);
             }
@@ -2016,7 +2020,8 @@ namespace RBX_Alt_Manager
                     if (!string.IsNullOrEmpty(account.GetField("SavedJobId"))) JobId = account.GetField("SavedJobId");
                 }
 
-                await account.JoinServer(PlaceId, JobId, FollowUser, VIPServer);
+                LaunchRequest launchRequest = RegisterLaunch(account, PlaceId, JobId, FollowUser, VIPServer);
+                await ExecuteTrackedLaunchAsync(launchRequest, account, PlaceId, JobId, FollowUser, VIPServer);
 
                 if (AsyncJoin)
                 {
