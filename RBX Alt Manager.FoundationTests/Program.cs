@@ -35,6 +35,7 @@ namespace RBX_Alt_Manager.FoundationTests
             SerializesOnlyPublicSafeApiData();
             TracksInstanceStateAndProcessId();
             AcceptsLegacySuccessfulLaunchResponses();
+            AcceptsProtocolLaunchWithoutProcessHandle();
         }
 
         private static async Task ProcessesLaunchesSequentially()
@@ -145,6 +146,12 @@ namespace RBX_Alt_Manager.FoundationTests
             Assert(AccountManager.IsSuccessfulLaunchResult("  Launch Success\r\n"), "Extended legacy success responses must be accepted.");
             Assert(!AccountManager.IsSuccessfulLaunchResult("ERROR: launch rejected"), "Explicit legacy errors must not be accepted.");
             Assert(AccountManager.IsSuccessfulLaunchOutcome("ERROR: launcher returned an unexpected status", true), "A detected Roblox process must override an inaccurate legacy status.");
+        }
+
+        private static void AcceptsProtocolLaunchWithoutProcessHandle()
+        {
+            Account.WaitForLauncherExit(null);
+            Assert(true, "A successful shell protocol launch may return no process handle.");
         }
 
         private static LaunchQueueOptions FastOptions()
