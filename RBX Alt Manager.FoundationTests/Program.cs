@@ -34,6 +34,7 @@ namespace RBX_Alt_Manager.FoundationTests
             await CancelsBeforeExecution();
             SerializesOnlyPublicSafeApiData();
             TracksInstanceStateAndProcessId();
+            AcceptsLegacySuccessfulLaunchResponses();
         }
 
         private static async Task ProcessesLaunchesSequentially()
@@ -136,6 +137,14 @@ namespace RBX_Alt_Manager.FoundationTests
             instances.Transition(request.Id, LaunchState.Running, 4242);
             ManagedInstance instance = System.Linq.Enumerable.Single(instances.Snapshot());
             Assert(instance.State == LaunchState.Running && instance.ProcessId == 4242, "Instance state must retain the associated process ID.");
+        }
+
+        private static void AcceptsLegacySuccessfulLaunchResponses()
+        {
+            Assert(AccountManager.IsSuccessfulLaunchResult("Success"), "The standard legacy success response must be accepted.");
+            Assert(AccountManager.IsSuccessfulLaunchResult("  Launch Success\r\n"), "Extended legacy success responses must be accepted.");
+            Assert(!AccountManager.IsSuccessfulLaunchResult("ERROR: launch rejected"), "Explicit legacy errors must not be accepted.");
+            Assert(AccountManager.IsSuccessfulLaunchOutcome("ERROR: launcher returned an unexpected status", true), "A detected Roblox process must override an inaccurate legacy status.");
         }
 
         private static LaunchQueueOptions FastOptions()

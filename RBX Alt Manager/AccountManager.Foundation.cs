@@ -131,13 +131,14 @@ namespace RBX_Alt_Manager
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string result = await account.JoinServer(request.PlaceId, request.JobId, request.FollowUser, request.JoinVip);
-                bool success = string.Equals(result, "Success", StringComparison.OrdinalIgnoreCase);
-                if (!success)
+                Process process = await processMonitorService.WaitForNewRobloxProcessAsync(existingProcesses, processReadinessTimeout, cancellationToken);
+                bool reportedSuccess = IsSuccessfulLaunchResult(result);
+                bool success = IsSuccessfulLaunchOutcome(result, process != null);
+                if (!success && process == null)
                     return new LaunchResult(request.Id, LaunchState.Failed, FriendlyLaunchFailure(result), IsRetryableLaunchFailure(result));
 
-                Process process = await processMonitorService.WaitForNewRobloxProcessAsync(existingProcesses, processReadinessTimeout, cancellationToken);
                 if (process != null) processMonitorService.TrackExit(request.Id, process, instanceManager);
-                return new LaunchResult(request.Id, LaunchState.Running, "Running", false, process?.Id);
+                return new LaunchResult(request.Id, LaunchState.Running, reportedSuccess ? "Running" : "Running (process detected)", false, process?.Id);
             }
             catch (Exception exception)
             {
@@ -153,6 +154,17 @@ namespace RBX_Alt_Manager
             string normalized = message.ToLowerInvariant();
             return normalized.Contains("429") || normalized.Contains("rate limit") || normalized.Contains("too many") ||
                    normalized.Contains("temporar") || normalized.Contains("timeout") || normalized.Contains("timed out");
+        }
+
+        internal static bool IsSuccessfulLaunchResult(string message)
+        {
+            return !string.IsNullOrWhiteSpace(message) &&
+                   message.IndexOf("Success", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        internal static bool IsSuccessfulLaunchOutcome(string message, bool processDetected)
+        {
+            return processDetected || IsSuccessfulLaunchResult(message);
         }
 
         private static string FriendlyLaunchFailure(string message)
