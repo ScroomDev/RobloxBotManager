@@ -1,11 +1,12 @@
 ﻿using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 
 // General Information about an assembly is controlled through the following
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
 [assembly: AssemblyTitle("Roblox Account Manager")]
-[assembly: AssemblyDescription("Created by ic3w0lf")]
+[assembly: AssemblyDescription("Created by ic3w0lf; development fork maintained by ScroomDev")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("ic3")]
 [assembly: AssemblyProduct("Roblox Account Manager")]
@@ -17,6 +18,7 @@ using System.Runtime.InteropServices;
 // to COM components.  If you need to access a type in this assembly from
 // COM, set the ComVisible attribute to true on that type.
 [assembly: ComVisible(false)]
+[assembly: InternalsVisibleTo("RBX Alt Manager.FoundationTests")]
 
 // The following GUID is for the ID of the typelib if this project is exposed to COM
 [assembly: Guid("93b3858f-3dac-4dc0-99cb-0476efc5adce")]
@@ -32,4 +34,5 @@ using System.Runtime.InteropServices;
 // by using the '*' as shown below:
 // [assembly: AssemblyVersion("1.0.*")]
 [assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("3.6.1.0")]
+[assembly: AssemblyFileVersion("3.6.1.1")]
+[assembly: AssemblyInformationalVersion("3.6.1-dev.1")]
