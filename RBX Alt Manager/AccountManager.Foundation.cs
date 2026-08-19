@@ -2,7 +2,11 @@ using RBX_Alt_Manager.Api;
 using RBX_Alt_Manager.Models;
 using RBX_Alt_Manager.Services;
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -12,7 +16,11 @@ namespace RBX_Alt_Manager
     {
         private readonly LaunchQueueService launchQueueService = new LaunchQueueService();
         private readonly InstanceManager instanceManager = new InstanceManager();
+        private readonly ProcessMonitorService processMonitorService = new ProcessMonitorService();
+        private readonly ConcurrentDictionary<Guid, Account> launchAccounts = new ConcurrentDictionary<Guid, Account>();
         private readonly DateTimeOffset foundationStartedAtUtc = DateTimeOffset.UtcNow;
+        private LaunchQueueProcessor launchQueueProcessor;
+        private TimeSpan processReadinessTimeout;
         private LocalApiRouter localApiRouter;
         private ToolStripStatusLabel queueStatusLabel;
         private ToolStripStatusLabel instanceStatusLabel;
@@ -22,6 +30,21 @@ namespace RBX_Alt_Manager
 
         private void InitializeFoundation()
         {
+            int maxAttempts = General.Exists("LaunchRetryCount") ? Math.Max(1, General.Get<int>("LaunchRetryCount")) : 3;
+            int retrySeconds = General.Exists("LaunchRetryBaseDelaySeconds") ? Math.Max(1, General.Get<int>("LaunchRetryBaseDelaySeconds")) : 2;
+            int joinDelay = General.Exists("AccountJoinDelay") ? Math.Max(0, General.Get<int>("AccountJoinDelay")) : 8;
+            int readinessSeconds = General.Exists("ProcessReadinessTimeoutSeconds") ? Math.Max(1, General.Get<int>("ProcessReadinessTimeoutSeconds")) : 8;
+            processReadinessTimeout = TimeSpan.FromSeconds(readinessSeconds);
+            launchQueueProcessor = new LaunchQueueProcessor(
+                launchQueueService,
+                instanceManager,
+                ExecuteQueuedLaunchAsync,
+                new LaunchQueueOptions
+                {
+                    MaxAttempts = maxAttempts,
+                    RetryBaseDelay = TimeSpan.FromSeconds(retrySeconds),
+                    InterLaunchDelay = General.Get<bool>("AsyncJoin") ? TimeSpan.Zero : TimeSpan.FromSeconds(joinDelay)
+                });
             localApiRouter = new LocalApiRouter(launchQueueService, instanceManager, foundationStartedAtUtc);
 
             StatusStrip statusStrip = new StatusStrip { SizingGrip = false };
@@ -30,22 +53,24 @@ namespace RBX_Alt_Manager
             statusStrip.Items.Add(queueStatusLabel);
             statusStrip.Items.Add(new ToolStripStatusLabel { Spring = true });
             statusStrip.Items.Add(instanceStatusLabel);
-            Controls.Add(statusStrip);
-            statusStrip.BringToFront();
-
             Text = $"Roblox Account Manager ({FoundationVersion.Current})";
             launchQueueService.StateChanged += FoundationStateChanged;
             instanceManager.InstanceChanged += FoundationInstanceChanged;
+            InitializeModernLayout(statusStrip);
         }
 
         private void FoundationStateChanged(object sender, LaunchStateChangedEventArgs e)
         {
+            if (e.Request.State == LaunchState.Running || e.Request.State == LaunchState.Failed || e.Request.State == LaunchState.Cancelled)
+                launchAccounts.TryRemove(e.Request.Id, out _);
             UpdateFoundationStatus();
+            RefreshQueueList();
         }
 
         private void FoundationInstanceChanged(object sender, InstanceChangedEventArgs e)
         {
             UpdateFoundationStatus();
+            RefreshQueueList();
         }
 
         private void UpdateFoundationStatus()
@@ -84,38 +109,55 @@ namespace RBX_Alt_Manager
         private LaunchRequest RegisterLaunch(Account account, long placeId, string jobId, bool followUser, bool joinVip)
         {
             LaunchRequest request = launchQueueService.Enqueue(account.UserID, account.Username, placeId, jobId, followUser, joinVip);
+            launchAccounts[request.Id] = account;
             instanceManager.Register(request);
             return request;
         }
 
-        private async Task LaunchAccountTrackedAsync(Account account, long placeId, string jobId, bool followUser, bool joinVip)
+        private Task<LaunchResult> LaunchAccountTrackedAsync(Account account, long placeId, string jobId, bool followUser, bool joinVip, CancellationToken cancellationToken = default)
         {
             LaunchRequest request = RegisterLaunch(account, placeId, jobId, followUser, joinVip);
-            await ExecuteTrackedLaunchAsync(request, account, placeId, jobId, followUser, joinVip);
+            return launchQueueProcessor.EnqueueAsync(request, cancellationToken);
         }
 
-        private async Task<string> ExecuteTrackedLaunchAsync(LaunchRequest request, Account account, long placeId, string jobId, bool followUser, bool joinVip)
+        private async Task<LaunchResult> ExecuteQueuedLaunchAsync(LaunchRequest request, CancellationToken cancellationToken)
         {
-            launchQueueService.Transition(request.Id, LaunchState.Preparing);
-            instanceManager.Transition(request.Id, LaunchState.Launching);
-            launchQueueService.Transition(request.Id, LaunchState.Launching);
+            if (!launchAccounts.TryGetValue(request.Id, out Account account))
+                return new LaunchResult(request.Id, LaunchState.Failed, "Account is no longer available");
+
+            ISet<int> existingProcesses = processMonitorService.CaptureRobloxProcessIds();
 
             try
             {
-                string result = await account.JoinServer(placeId, jobId, followUser, joinVip);
+                cancellationToken.ThrowIfCancellationRequested();
+                string result = await account.JoinServer(request.PlaceId, request.JobId, request.FollowUser, request.JoinVip);
                 bool success = string.Equals(result, "Success", StringComparison.OrdinalIgnoreCase);
-                LaunchState state = success ? LaunchState.Running : LaunchState.Failed;
-                launchQueueService.Transition(request.Id, state, success ? null : "Launch failed");
-                instanceManager.Transition(request.Id, state);
-                return result;
+                if (!success)
+                    return new LaunchResult(request.Id, LaunchState.Failed, FriendlyLaunchFailure(result), IsRetryableLaunchFailure(result));
+
+                Process process = await processMonitorService.WaitForNewRobloxProcessAsync(existingProcesses, processReadinessTimeout, cancellationToken);
+                if (process != null) processMonitorService.TrackExit(request.Id, process, instanceManager);
+                return new LaunchResult(request.Id, LaunchState.Running, "Running", false, process?.Id);
             }
             catch (Exception exception)
             {
                 Program.Logger.Error($"Tracked launch failed: {exception.Message}{exception.StackTrace}");
-                launchQueueService.Transition(request.Id, LaunchState.Failed, "Launch failed");
-                instanceManager.Transition(request.Id, LaunchState.Failed);
-                throw;
+                if (exception is OperationCanceledException) throw;
+                return new LaunchResult(request.Id, LaunchState.Failed, "Roblox launch failed", IsRetryableLaunchFailure(exception.Message));
             }
+        }
+
+        private static bool IsRetryableLaunchFailure(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return false;
+            string normalized = message.ToLowerInvariant();
+            return normalized.Contains("429") || normalized.Contains("rate limit") || normalized.Contains("too many") ||
+                   normalized.Contains("temporar") || normalized.Contains("timeout") || normalized.Contains("timed out");
+        }
+
+        private static string FriendlyLaunchFailure(string message)
+        {
+            return IsRetryableLaunchFailure(message) ? "Roblox rate limited the launch" : "Roblox launch was not accepted";
         }
     }
 }

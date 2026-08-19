@@ -7,6 +7,7 @@
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
     <DisableFody Condition="'$(Configuration)' == 'Debug'">true</DisableFody>
+    <RepositoryRoot>$(MSBuildProjectDirectory)\..</RepositoryRoot>
     <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
     <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
     <ProjectGuid>{93B3858F-3DAC-4DC0-99CB-0476EFC5ADCE}</ProjectGuid>
@@ -118,8 +119,14 @@
     <Compile Include="Models\LaunchState.cs" />
     <Compile Include="Models\ManagedInstance.cs" />
     <Compile Include="Services\InstanceManager.cs" />
+    <Compile Include="Services\LaunchQueueOptions.cs" />
+    <Compile Include="Services\LaunchQueueProcessor.cs" />
     <Compile Include="Services\LaunchQueueService.cs" />
+    <Compile Include="Services\ProcessMonitorService.cs" />
     <Compile Include="AccountManager.Foundation.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="AccountManager.ModernUi.cs">
       <SubType>Form</SubType>
     </Compile>
     <Reference Include="CefSharp, Version=109.1.110.0, Culture=neutral, PublicKeyToken=40c4b6fc221f4138, processorArchitecture=MSIL">
@@ -397,6 +404,7 @@
     <Compile Include="Classes\MenuButton.cs">
       <SubType>Component</SubType>
     </Compile>
+    <Compile Include="Classes\ModernUiControls.cs" />
     <Compile Include="Classes\NBTabControl.cs">
       <SubType>Component</SubType>
     </Compile>
@@ -677,7 +685,7 @@
   <Import Project="..\packages\Costura.Fody.5.7.0\build\Costura.Fody.targets" Condition="Exists('..\packages\Costura.Fody.5.7.0\build\Costura.Fody.targets')" />
   <Import Project="..\packages\NETStandard.Library.2.0.3\build\netstandard2.0\NETStandard.Library.targets" Condition="Exists('..\packages\NETStandard.Library.2.0.3\build\netstandard2.0\NETStandard.Library.targets')" />
   <PropertyGroup>
-    <PostBuildEvent>copy "$(SolutionDir)\Launcher" "$(TargetDir)\RBX Alt Manager.exe"</PostBuildEvent>
+    <PostBuildEvent>copy "$(RepositoryRoot)\Launcher" "$(TargetDir)\RBX Alt Manager.exe"</PostBuildEvent>
   </PropertyGroup>
   <Import Project="..\packages\Fody.6.7.0\build\Fody.targets" Condition="Exists('..\packages\Fody.6.7.0\build\Fody.targets')" />
   <Import Project="..\packages\CefSharp.Common.109.1.110\build\CefSharp.Common.targets" Condition="Exists('..\packages\CefSharp.Common.109.1.110\build\CefSharp.Common.targets')" />

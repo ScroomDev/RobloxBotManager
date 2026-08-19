@@ -14,7 +14,9 @@ Application that allows you to add multiple accounts into one application allowi
 
 ## ScroomDev development foundation
 
-The `dev` branch identifies itself as `3.6.1-dev.1` and introduces internal launch queue and instance services without replacing the existing launch implementation. The main window includes a small queue/instance status bar as groundwork for future bulk-launch controls.
+The `dev` branch identifies itself as `3.6.1-dev.1` and introduces internal launch queue and instance services around the existing account launch implementation. Launches now flow through one FIFO processor with configurable spacing, bounded retry/backoff for temporary failures, cancellation, and Roblox process lifecycle tracking. The main window has a theme-aware card layout, left navigation, a live launch-queue page, and queue/instance status indicators while retaining the existing controls and color settings.
+
+The queue defaults to three attempts, a two-second retry base delay, an eight-second process-readiness window, and the existing account join delay. These can be adjusted through `LaunchRetryCount`, `LaunchRetryBaseDelaySeconds`, `ProcessReadinessTimeoutSeconds`, and `AccountJoinDelay` in the general settings file.
 
 When the existing local web server is enabled, read-only JSON endpoints are available at:
 

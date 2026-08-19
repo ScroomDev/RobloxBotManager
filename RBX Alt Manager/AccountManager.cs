@@ -88,7 +88,6 @@ namespace RBX_Alt_Manager
 
         private bool IsResettingPassword;
         private bool IsDownloadingChromium;
-        private bool LaunchNext;
         private CancellationTokenSource LauncherToken;
 
         private static readonly byte[] Entropy = new byte[] { 0x52, 0x4f, 0x42, 0x4c, 0x4f, 0x58, 0x20, 0x41, 0x43, 0x43, 0x4f, 0x55, 0x4e, 0x54, 0x20, 0x4d, 0x41, 0x4e, 0x41, 0x47, 0x45, 0x52, 0x20, 0x7c, 0x20, 0x3a, 0x29, 0x20, 0x7c, 0x20, 0x42, 0x52, 0x4f, 0x55, 0x47, 0x48, 0x54, 0x20, 0x54, 0x4f, 0x20, 0x59, 0x4f, 0x55, 0x20, 0x42, 0x55, 0x59, 0x20, 0x69, 0x63, 0x33, 0x77, 0x30, 0x6c, 0x66 };
@@ -147,6 +146,9 @@ namespace RBX_Alt_Manager
             if (!General.Exists("UnlockFPS")) General.Set("UnlockFPS", "false");
             if (!General.Exists("MaxFPSValue")) General.Set("MaxFPSValue", "120");
             if (!General.Exists("UseCefSharpBrowser")) General.Set("UseCefSharpBrowser", "false");
+            if (!General.Exists("LaunchRetryCount")) General.Set("LaunchRetryCount", "3");
+            if (!General.Exists("LaunchRetryBaseDelaySeconds")) General.Set("LaunchRetryBaseDelaySeconds", "2");
+            if (!General.Exists("ProcessReadinessTimeoutSeconds")) General.Set("ProcessReadinessTimeoutSeconds", "8");
 
             if (!Developer.Exists("DevMode")) Developer.Set("DevMode", "false");
             if (!Developer.Exists("EnableWebServer")) Developer.Set("EnableWebServer", "false");
@@ -166,8 +168,8 @@ namespace RBX_Alt_Manager
             if (!AccountControl.Exists("NexusPort")) AccountControl.Set("NexusPort", "5242");
 
             InitializeComponent();
-            InitializeFoundation();
             this.Rescale();
+            InitializeFoundation();
 
             AccountsList = new List<Account>();
             SelectedAccounts = new List<Account>();
@@ -840,6 +842,7 @@ namespace RBX_Alt_Manager
             AccountsView.CellEditActivation = ObjectListView.CellEditActivateMode.DoubleClick;
 
             Controls.ApplyTheme();
+            ApplyModernTheme();
 
             afform.ApplyTheme();
             ServerListForm.ApplyTheme();
@@ -1498,10 +1501,10 @@ namespace RBX_Alt_Manager
                 }
                 else if (SelectedAccount != null)
                 {
-                    string res = await SelectedAccount.JoinServer(PlaceId, VIPServer ? JobID.Text.Substring(4) : JobID.Text, false, VIPServer);
+                    LaunchResult result = await LaunchAccountTrackedAsync(SelectedAccount, PlaceId, VIPServer ? JobID.Text.Substring(4) : JobID.Text, false, VIPServer);
 
-                    if (!res.Contains("Success"))
-                        MessageBox.Show(res);
+                    if (result.State == LaunchState.Failed)
+                        MessageBox.Show(result.Message);
                 }
             }).Start();
         }
@@ -1527,10 +1530,10 @@ namespace RBX_Alt_Manager
             }
             else if (SelectedAccount != null)
             {
-                string res = await SelectedAccount.JoinServer(UserId, "", true);
+                LaunchResult result = await LaunchAccountTrackedAsync(SelectedAccount, UserId, "", true, false);
 
-                if (!res.Contains("Success"))
-                    MessageBox.Show(res);
+                if (result.State == LaunchState.Failed)
+                    MessageBox.Show(result.Message);
             }
         }
 
@@ -1604,6 +1607,7 @@ namespace RBX_Alt_Manager
             }
 
             AltManagerWS?.Stop();
+            launchQueueProcessor?.Dispose();
 
             if (PlaceID == null || string.IsNullOrEmpty(PlaceID.Text)) return;
 
@@ -2002,14 +2006,12 @@ namespace RBX_Alt_Manager
 
         private async Task LaunchAccounts(List<Account> Accounts, long PlaceID, string JobID, bool FollowUser = false, bool VIPServer = false)
         {
-            int Delay = General.Exists("AccountJoinDelay") ? General.Get<int>("AccountJoinDelay") : 8;
-
-            bool AsyncJoin = General.Get<bool>("AsyncJoin");
             CancellationTokenSource Token = LauncherToken;
+            List<Task<LaunchResult>> launchTasks = new List<Task<LaunchResult>>();
 
             foreach (Account account in Accounts)
             {
-                if (Token.IsCancellationRequested) break;
+                if (Token == null || Token.IsCancellationRequested) break;
 
                 long PlaceId = PlaceID;
                 string JobId = JobID;
@@ -2020,29 +2022,19 @@ namespace RBX_Alt_Manager
                     if (!string.IsNullOrEmpty(account.GetField("SavedJobId"))) JobId = account.GetField("SavedJobId");
                 }
 
-                LaunchRequest launchRequest = RegisterLaunch(account, PlaceId, JobId, FollowUser, VIPServer);
-                await ExecuteTrackedLaunchAsync(launchRequest, account, PlaceId, JobId, FollowUser, VIPServer);
-
-                if (AsyncJoin)
-                {
-                    while (!LaunchNext)
-                        await Task.Delay(50);
-                }
-                else
-                    await Task.Delay(Delay * 1000);
-
-                LaunchNext = false;
+                launchTasks.Add(LaunchAccountTrackedAsync(account, PlaceId, JobId, FollowUser, VIPServer, Token.Token));
             }
 
-            LaunchNext = false;
+            await Task.WhenAll(launchTasks);
 
-            Token.Cancel();
-            Token.Dispose();
+            Token?.Dispose();
+            LauncherToken = null;
         }
 
-        public void NextAccount() => LaunchNext = true;
+        public void NextAccount() { }
         public void CancelLaunching()
         {
+            launchQueueProcessor?.CancelAll();
             if (LauncherToken != null && !LauncherToken.IsCancellationRequested)
                 LauncherToken.Cancel();
         }

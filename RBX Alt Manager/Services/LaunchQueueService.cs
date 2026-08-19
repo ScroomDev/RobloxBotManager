@@ -36,5 +36,14 @@ namespace RBX_Alt_Manager.Services
         {
             return requests.Values.OrderByDescending(x => x.CreatedAtUtc).ToArray();
         }
+
+        public int ClearCompleted()
+        {
+            int removed = 0;
+            foreach (LaunchRequest request in requests.Values.Where(x => x.State == LaunchState.Failed || x.State == LaunchState.Cancelled || x.State == LaunchState.Exited).ToArray())
+                if (requests.TryRemove(request.Id, out _)) removed++;
+
+            return removed;
+        }
     }
 }

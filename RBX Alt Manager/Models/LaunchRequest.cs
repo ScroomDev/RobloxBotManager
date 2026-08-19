@@ -18,6 +18,7 @@ namespace RBX_Alt_Manager.Models
         public bool FollowUser { get; }
         public bool JoinVip { get; }
         public LaunchState State { get; private set; }
+        public int Attempt { get; private set; }
         public DateTimeOffset CreatedAtUtc { get; }
         public DateTimeOffset? UpdatedAtUtc { get; private set; }
         public string Message { get; private set; }
@@ -40,6 +41,13 @@ namespace RBX_Alt_Manager.Models
             State = state;
             Message = message;
             UpdatedAtUtc = DateTimeOffset.UtcNow;
+        }
+
+        internal int BeginAttempt()
+        {
+            Attempt += 1;
+            UpdatedAtUtc = DateTimeOffset.UtcNow;
+            return Attempt;
         }
     }
 }
